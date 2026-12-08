@@ -422,7 +422,33 @@ class SplitStore {
       loaded: old && old.part ? pruneLoaded(old.loaded, outline) : {},
       rev: (old?.rev || 0) + 1,
     });
+    this.prefetchStubs(key);
     return true;
+  }
+
+  // Background-download every stub of a just-opened tile (parents first, 3 at a time), so tapping any
+  // quiz / mock / notes page opens instantly instead of showing the download spinner for seconds.
+  // Fire-and-forget: a failed prefetch just leaves that node to load on tap as before. Already-downloaded
+  // nodes cost nothing (ensureNode resolves at once).
+  private prefetchStubs(key: string): void {
+    const t = this.tiles.get(key);
+    if (!t || !t.part || !t.outline) return;
+    const ids: string[] = [];
+    const walk = (ns: any[]) => {
+      for (const n of ns || []) {
+        if (!n || typeof n !== 'object') continue;
+        if (n._stub && n.id != null) ids.push(String(n.id));
+        if (Array.isArray(n.children)) walk(n.children);
+      }
+    };
+    walk(t.outline.children || []);
+    let i = 0;
+    const next = (): void => {
+      if (i >= ids.length) return;
+      const id = ids[i++];
+      void this.ensureNode(id).finally(next);
+    };
+    for (let c = 0; c < 3 && c < ids.length; c++) next();
   }
 
   // Load one tile. Big tiles: just the outline (the screen can open at once); their quizzes/notes come with
