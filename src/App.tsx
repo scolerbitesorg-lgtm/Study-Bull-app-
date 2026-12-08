@@ -1044,6 +1044,23 @@ export default function App() {
       if (isMounted) setIsDbLoaded(true);
     });
 
+    // Background warm-up (Aarav, Dec 8 2026): once the home grid is up, quietly download every tile and the
+    // other screens' code, so nothing anywhere (folders, quizzes, mocks, notes, hubs, Job Alert, streak,
+    // share card) shows a loader. Skipped on data-saver / 2g.
+    const warmEverything = () => {
+      if (!isMounted) return;
+      try {
+        const conn: any = (typeof navigator !== 'undefined' && (navigator as any).connection) || null;
+        if (conn && (conn.saveData || /(^|-)2g$/.test(String(conn.effectiveType || '')))) return;
+      } catch { /* no connection info → warm anyway */ }
+      void splitStore.prefetchAll();
+      void import('./components/JobAlert');
+      void import('./components/EligibilityChecker');
+      void import('./components/StudyStreak');
+      void import('./components/ShareScore');
+    };
+    const warmTimer = setTimeout(warmEverything, 2500);
+
     // 2. INSTANT UPDATES (Aarav, Oct 27 2026): tiny version stamps from /api/meta (CDN 4 s) every 8 s while the
     //    site is in use (touched in the last 3 min), every 30 s when it just sits open, never in a hidden tab, and
     //    at once when the tab comes back / gets focus / the phone is back online → an admin save shows up in a few
@@ -1078,6 +1095,7 @@ export default function App() {
       isMounted = false;
       clearInterval(timer);
       clearTimeout(first);
+      clearTimeout(warmTimer);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onNow);
       window.removeEventListener('online', onNow);

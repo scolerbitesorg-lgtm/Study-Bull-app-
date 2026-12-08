@@ -489,6 +489,28 @@ class SplitStore {
     await Promise.all(ids.map((id: string) => this.ensureFull(id)));
   }
 
+  private warming = false;
+
+  // Background warm-up (Aarav, Dec 8 2026): download every tile one at a time after the home grid is up,
+  // so no folder, quiz, mock, notes page or hub ever shows a loader. Tiles already downloaded are skipped
+  // for free (ensureFull resolves at once), so re-runs only fetch what is still missing.
+  async prefetchAll(): Promise<void> {
+    if (this.mode !== 'split' || !this.index || this.warming) return;
+    this.warming = true;
+    try {
+      for (const n of this.index.nodes) {
+        const id = String(n?.id ?? '');
+        if (!id) continue;
+        const t = this.tiles.get(id);
+        if (t && !t.part) continue; // already complete
+        try { await this.ensureFull(id); } catch { /* a tile that fails just loads on tap as before */ }
+        await new Promise(r => setTimeout(r, 250)); // stay gentle on mobile data and the API
+      }
+    } finally {
+      this.warming = false;
+    }
+  }
+
   // The tile (partial) whose outline holds this node as a not-yet-downloaded stub.
   private stubTileOf(nodeId: string): string | null {
     for (const [tid, t] of this.tiles) {
